@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>AI狼人杀 · 屠边规则 · 动态票型 · 全人格技能</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; }
+        body {
+            background: linear-gradient(145deg, #0a120a 0%, #020502 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Courier New', 'Georgia', monospace;
+            padding: 20px;
+            margin: 0;
+        }
+        .game-container {
+            max-width: 1000px;
+            width: 100%;
+            background: #241e18;
+            background-image: radial-gradient(circle at 20% 30%, rgba(120, 70, 40, 0.25) 1.2%, transparent 2%);
+            background-size: 30px 30px;
+            border-radius: 56px 56px 40px 40px;
+            box-shadow: 0 30px 45px rgba(0,0,0,0.7), inset 0 1px 2px rgba(255,210,130,0.2);
+            border: 1px solid #cb8b55;
+            overflow: hidden;
+        }
+        .candle-top { background: #ffcf9a; height: 14px; width: 65%; margin: 0 auto; border-radius: 30px 30px 0 0; box-shadow: 0 -4px 12px #ffa657; }
+        .header { padding: 12px 20px 6px; text-align: center; border-bottom: 2px solid #b87a48; background: #1c1510cc; }
+        .title { font-size: 1.8rem; letter-spacing: 3px; color: #fbe5bd; text-shadow: 0 2px 8px #a1440a; font-weight: bold; }
+        .sub { font-size: 0.7rem; color: #e0b27a; }
+        .config-bar {
+            display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+            margin: 14px 16px 0; background: #2f221cd4; padding: 12px; border-radius: 60px; backdrop-filter: blur(5px);
+        }
+        .config-select {
+            background: #231b15; border: 1px solid #cd8b56; color: #ffe1bb;
+            padding: 6px 14px; border-radius: 40px; font-family: monospace; font-weight: bold;
+            cursor: pointer; font-size: 0.85rem;
+        }
+        .talk-area {
+            background: #1d1612d9; margin: 18px 20px 12px; border-radius: 36px;
+            padding: 16px 20px; box-shadow: inset 0 0 0 1px #865e3e, 0 6px 12px black;
+        }
+        .current-speaker {
+            background: #2b201a; border-left: 8px solid #e79a5e;
+            padding: 12px 16px; border-radius: 32px; margin-bottom: 18px;
+            font-weight: bold; color: #ffdeae; font-size: 1rem;
+            min-height: 85px;
+        }
+        .history-log {
+            max-height: 220px; overflow-y: auto; font-size: 0.85rem;
+            color: #ddc8a8; border-top: 1px dashed #9b6d48; padding-top: 12px; margin-top: 6px;
+        }
+        .log-entry { margin-bottom: 8px; border-bottom: 1px dotted #5d3e2a; padding-bottom: 5px; white-space: pre-wrap; }
+        .options-area { padding: 8px 20px 20px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+        .opt-btn {
+            background: #38281e; border: 1px solid #dc9a62; color: #fff0db;
+            font-size: 0.9rem; font-weight: bold; padding: 10px 20px;
+            border-radius: 48px; cursor: pointer; font-family: inherit;
+            flex: 1 0 auto; min-width: 130px; text-align: center; box-shadow: 0 2px 5px black;
+            transition: 0.05s linear;
+        }
+        .opt-btn:active { transform: scale(0.96); background: #67492f; }
+        .free-talk-area {
+            background: #231d17; margin: 0 20px 20px; border-radius: 40px; padding: 12px 16px;
+        }
+        .free-input-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        #freeInput {
+            flex: 4; background: #0e0b08; border: 1px solid #c68852;
+            padding: 10px 16px; border-radius: 60px; color: #ffefcf;
+            font-family: monospace; font-size: 0.9rem; outline: none;
+        }
+        .send-talk { background: #7e573a; border: none; border-radius: 60px; padding: 0 20px; color: white; font-weight: bold; cursor: pointer; }
+        .reset-btn { background: #4a2f1e; margin: 0 20px 20px; text-align: center; padding: 10px; border-radius: 50px; cursor: pointer; color: #ffcf9a; font-size: 0.85rem; border: 1px solid #b17947; }
+        .ai-badge { font-size: 11px; text-align: center; color: #bda27a; padding-bottom: 8px; }
+        .vote-preview { background: #2c1f18; margin: 10px 20px; padding: 10px; border-radius: 28px; font-size: 0.75rem; color: #e7b87a; text-align: center; border: 1px solid #b87a48; font-family: monospace; }
+        .status-bar { background: #1e1712; margin: 10px 20px; padding: 6px 12px; border-radius: 20px; font-size: 0.7rem; color: #dba56d; display: flex; justify-content: space-between; }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <div class="candle-top"></div>
+    <div class="header">
+        <div class="title">🐺 狼人杀 · 屠边规则 · 独立人格 🌕</div>
+        <div class="sub">🧠 狼人需屠边(杀光平民或神民) | 票型由性格+信任+历史决定 | 全职业技能真实生效</div>
+    </div>
+
+    <div class="config-bar">
+        <select id="difficultySelect" class="config-select">
+            <option value="新手村">🍃 新手村</option>
+            <option value="高阶殿堂" selected>🎓 高阶殿堂</option>
+            <option value="娱乐大乱斗">🎪 娱乐大乱斗</option>
+        </select>
+        <select id="playerNumSelect" class="config-select">
+            <option value="6">6人局 (3狼2神1民)</option><option value="8">8人局 (3狼3神2民)</option>
+            <option value="10">10人局 (4狼3神3民)</option><option value="12" selected>12人局 (4狼4神4民)</option>
+        </select>
+        <select id="roleSelect" class="config-select">
+            <option value="狼人">🐺 狼人</option><option value="机械狼">🤖 机械狼</option><option value="梦魇">😈 梦魇</option>
+            <option value="预言家">🔮 预言家</option><option value="通灵师">👁️ 通灵师</option><option value="女巫">🧪 女巫</option>
+            <option value="守卫">🛡️ 守卫</option><option value="猎人">🏹 猎人</option><option value="丘比特">💘 丘比特</option><option value="平民">👤 平民</option>
+        </select>
+        <button id="applyConfigBtn" class="config-select" style="background:#9b6842;">✨ 开局 · 屠边规则</button>
+    </div>
+
+    <div id="gameStatusBar" class="status-bar"></div>
+    <div class="talk-area">
+        <div class="current-speaker" id="speakerBox">🕯️ 等待...</div>
+        <div class="history-log" id="historyLog"><div class="log-entry">⚜️ 狼人获胜条件：杀光所有平民 或 杀光所有神民</div></div>
+    </div>
+    <div id="votePreview" class="vote-preview" style="display:none;"></div>
+    <div class="options-area" id="optionsPanel"></div>
+    <div class="free-talk-area">
+        <div class="free-input-group">
+            <input type="text" id="freeInput" placeholder="💬 在这里输入你的发言...">
+            <button class="send-talk" id="sendTalkBtn">🗣️ 发言</button>
+        </div>
+        <div class="ai-badge">✨ 每位NPC有独立人格 | 票型由信任度+性格+历史决定 | 屠边胜利规则</div>
+    </div>
+    <div class="reset-btn" id="resetGameBtn">🔄 重置世界 · 全新人格</div>
+</div>
+
+<script>
+    // ================= 胜利条件判断 =================
+    function checkWinCondition(players, aliveList) {
+        let alivePlayers = Array.from(players.entries()).filter(([_, p]) => p.alive);
+        let wolfCount = alivePlayers.filter(([_, p]) => p.camp === "wolf").length;
+        let godCount = alivePlayers.filter(([_, p]) => p.camp === "good" && p.isGod).length;
+        let villagerCount = alivePlayers.filter(([_, p]) => p.camp === "good" && !p.isGod).length;
+        
+        // 狼人屠边胜利
+        if(wolfCount > 0 && (godCount === 0 || villagerCount === 0)) {
+            return { winner: "狼人", reason: godCount === 0 ? "所有神民死亡" : "所有平民死亡" };
+        }
+        // 好人胜利：所有狼人死亡
+        if(wolfCount === 0) {
+            return { winner: "好人", reason: "所有狼人死亡" };
+        }
+        return null;
+    }
+    
+    // ================= 技能引擎 =================
+    class SkillEngine {
+        constructor() {
+            this.witchSaved = false;
+            this.witchPoisoned = false;
+            this.mechLearnedRole = null;
+            this.fearTarget = null;
+            this.guardTarget = null;
+            this.lovers = [];
+            this.lastWolfKill = null;
+            this.hunterCanShoot = true;
+            this.hunterTarget = null;
+        }
+        reset() {
+            this.witchSaved = false;
+            this.witchPoisoned = false;
+            this.mechLearnedRole = null;
+            this.fearTarget = null;
+            this.guardTarget = null;
+            this.lovers = [];
+            this.lastWolfKill = null;
+            this.hunterCanShoot = true;
+            this.hunterTarget = null;
+        }
+    }
+    
+    // ================= NPC独立人格系统 =================
+    const PERSONALITIES = {
+        "理性分析型": {
+            baseFollow: 0.35, willpower: 7,
+            speech: (num, trust, isWolf) => `(推眼镜) 从逻辑分析，${num%3+1}号行为不做好。${trust>0?"3号逻辑清晰":"3号需要更多解释"}，今天可以听归票。`
+        },
+        "感性直觉型": {
+            baseFollow: 0.5, willpower: 4,
+            speech: (num, trust) => `(捂心口) 我的直觉告诉我，${num%4+2}号有问题...3号你相信直觉吗？`
+        },
+        "暴躁激进型": {
+            baseFollow: 0.2, willpower: 8,
+            speech: (num) => `(拍桌) ${num%5+1}号绝对是狼！谁保他我踩谁！3号你带队！`
+        },
+        "沉默寡言型": {
+            baseFollow: 0.25, willpower: 6,
+            speech: () => `(低头) ...过。`
+        },
+        "阴阳怪气型": {
+            baseFollow: 0.3, willpower: 5,
+            speech: (num) => `(冷笑) 哟，${num%4+2}号发言挺稳啊，怕不是队友互保？`
+        },
+        "天真单纯型": {
+            baseFollow: 0.7, willpower: 3,
+            speech: (num, trust) => `(眨眨眼) 我是好人呀！3号哥哥/姐姐，我相信你！`
+        },
+        "老谋深算型": {
+            baseFollow: 0.2, willpower: 9,
+            speech: (num) => `(眯眼) 不急，再看看。3号，你有什么高见？`
+        },
+        "慌乱胆小型": {
+            baseFollow: 0.6, willpower: 2,
+            speech: (num) => `(颤抖) 别...别投我，我什么都不知道...3号救救我...`
+        }
+    };
+    
+    class NPC {
+        constructor(num, role, camp, isGod) {
+            this.num = num;
+            this.role = role;
+            this.camp = camp;
+            this.isGod = isGod;
+            const styles = Object.keys(PERSONALITIES);
+            this.style = styles[Math.floor(Math.random() * styles.length)];
+            this.personality = PERSONALITIES[this.style];
+            this.trust = Math.floor(Math.random() * 20) - 5; // -5 到 14
+            this.questionedCount = 0;
+            this.skillBlocked = false; // 被恐惧
+        }
+        
+        decideVote(aliveList, playerLastTalk, dayCount, isWolf) {
+            let followChance = this.personality.baseFollow + (this.trust / 40);
+            followChance -= (this.personality.willpower - 5) * 0.02;
+            if(isWolf) followChance += 0.1;
+            followChance -= this.questionedCount * 0.05;
+            followChance = Math.min(0.85, Math.max(0.1, followChance));
+            
+            if(Math.random() < followChance) return 3;
+            let others = aliveList.filter(n => n !== this.num && n !== 3);
+            if(others.length) return others[Math.floor(Math.random() * others.length)];
+            return 3;
+        }
+        
+        generateSpeech(dayCount, trustValue, isWolf) {
+            const names = {1:"暮色行者",2:"镜中语者",3:"你",4:"铁砧咏者",5:"风吟旅人",6:"弦月诗人",7:"暗影潜者",8:"银币商人",9:"羊皮卷轴",10:"追风猎手",11:"星盘占者",12:"霜月舞者"};
+            const name = names[this.num] || `旅者${this.num}`;
+            const trustDesc = this.trust > 5 ? "信任" : (this.trust < -2 ? "怀疑" : "观望");
+            let speech = this.personality.speech(this.num, this.trust > 0, isWolf);
+            return `💬 ${name}(${this.num}号)[${this.style}] ${speech} (${trustDesc})`;
+        }
+        
+        adjustTrust(change) {
+            this.trust = Math.min(25, Math.max(-15, this.trust + change));
+        }
+    }
+    
+    // ================= 游戏主控 =================
+    let game = {
+        config: { difficulty: "高阶殿堂", playerNum: 12, myRole: "通灵师" },
+        status: "config",
+        talkOrder: [],
+        npcs: new Map(),
+        players: new Map(),
+        aliveList: [],
+        myNumber: 3,
+        nightCount: 0,
+        dayCount: 0,
+        historyLogs: [],
+        skillEngine: null,
+        lastFreeTalk: "",
+        currentSpeakerIdx: 0,
+        pendingNightAction: null
+    };
+    
+    function addLog(msg) {
+        game.historyLogs.unshift({ text: msg });
+        if(game.historyLogs.length > 50) game.historyLogs.pop();
+        document.getElementById("historyLog").innerHTML = game.historyLogs.map(l => `<div class="log-entry">${l.text}</div>`).join('');
+    }
+    function updateBox(html) { document.getElementById("speakerBox").innerHTML = html; }
+    function updateStatusBar() {
+        let gods = 0, villagers = 0, wolves = 0;
+        for(let p of game.players.values()) {
+            if(p.alive) {
+                if(p.camp === "wolf") wolves++;
+                else if(p.isGod) gods++;
+                else villagers++;
+            }
+        }
+        document.getElementById("gameStatusBar").innerHTML = `🐺 狼人:${wolves} | 👑 神民:${gods} | 👤 平民:${villagers} | 狼人获胜条件: 平民0 或 神民0`;
+    }
+    
+    async function initGame() {
+        const diff = document.getElementById("difficultySelect").value;
+        const pNum = parseInt(document.getElementById("playerNumSelect").value);
+        const myRole = document.getElementById("roleSelect").value;
+        game.config = { difficulty: diff, playerNum: pNum, myRole: myRole };
+        game.status = "day_talk";
+        game.dayCount = 1;
+        game.nightCount = 0;
+        game.lastFreeTalk = "";
+        game.skillEngine = new SkillEngine();
+        game.npcs.clear();
+        game.players.clear();
+        
+        // 计算各阵营数量
+        let wolfCount = Math.floor(pNum / 3);
+        let godCount = Math.floor(pNum / 3);
+        let villagerCount = pNum - wolfCount - godCount;
+        
+        let wolfList = [], godList = [], villagerList = [];
+        for(let i = 1; i <= pNum; i++) {
+            if(i === 3) continue;
+            if(wolfList.length < wolfCount) wolfList.push(i);
+            else if(godList.length < godCount) godList.push(i);
+            else villagerList.push(i);
+        }
+        
+        // 生成玩家
+        for(let i = 1; i <= pNum; i++) {
+            let baseRole = "", camp = "", isGod = false;
+            if(i === 3) {
+                baseRole = myRole;
+                camp = (myRole.includes("狼") || myRole === "梦魇" || myRole === "机械狼") ? "wolf" : "good";
+                isGod = !(myRole === "平民" || myRole.includes("狼") || myRole === "梦魇" || myRole === "机械狼");
+                game.players.set(i, { roleBase: baseRole, camp: camp, alive: true, isGod: isGod });
+            } else if(wolfList.includes(i)) {
+                baseRole = "狼人";
+                camp = "wolf";
+                isGod = false;
+                game.players.set(i, { roleBase: baseRole, camp: camp, alive: true, isGod: isGod });
+                const npc = new NPC(i, baseRole, camp, isGod);
+                game.npcs.set(i, npc);
+            } else if(godList.includes(i)) {
+                const gods = ["预言家", "女巫", "守卫", "猎人"];
+                baseRole = gods[Math.floor(Math.random() * gods.length)];
+                camp = "good";
+                isGod = true;
+                game.players.set(i, { roleBase: baseRole, camp: camp, alive: true, isGod: isGod });
+                const npc = new NPC(i, baseRole, camp, isGod);
+                game.npcs.set(i, npc);
+            } else {
+                baseRole = "平民";
+                camp = "good";
+                isGod = false;
+                game.players.set(i, { roleBase: baseRole, camp: camp, alive: true, isGod: isGod });
+                const npc = new NPC(i, baseRole, camp, isGod);
+                game.npcs.set(i, npc);
+            }
+        }
+        
+        game.aliveList = [...Array(pNum).keys()].map(i => i + 1).filter(n => game.players.get(n)?.alive);
+        game.talkOrder = [...game.aliveList];
+        game.currentSpeakerIdx = 0;
+        addLog(`🔥 新局 | ${diff} | ${pNum}人局 | 你的身份: ${myRole}`);
+        addLog(`📊 初始配置: 狼人${wolfCount} | 神民${godCount} | 平民${villagerCount}`);
+        addLog(`📋 NPC性格: ${Array.from(game.npcs.values()).map(n => `${n.num}号(${n.style})`).join(", ")}`);
+        updateStatusBar();
+        addLog(`☀️ 天亮了，第一天讨论开始。`);
+        await nextSpeaker();
+    }
+    
+    async function nextSpeaker() {
+        if(game.status !== "day_talk") return;
+        if(game.currentSpeakerIdx >= game.talkOrder.length) { await votingPhase(); return; }
+        let spk = game.talkOrder[game.currentSpeakerIdx];
+        let sp = game.players.get(spk);
+        if(!sp || !sp.alive) { game.currentSpeakerIdx++; nextSpeaker(); return; }
+        
+        if(spk === 3) {
+            updateBox(`🗣️ 轮到你发言 (3号) · 输入内容后点击「发言」`);
+            const sendBtn = document.getElementById("sendTalkBtn");
+            const freeInput = document.getElementById("freeInput");
+            const origOnClick = sendBtn.onclick;
+            sendBtn.onclick = async () => {
+                let txt = freeInput.value.trim();
+                if(txt) addLog(`🗣️ 你：「${txt}」`);
+                game.lastFreeTalk = txt;
+                freeInput.value = "";
+                game.currentSpeakerIdx++;
+                await nextSpeaker();
+                sendBtn.onclick = origOnClick;
+            };
+        } else {
+            const npc = game.npcs.get(spk);
+            if(!npc) { game.currentSpeakerIdx++; nextSpeaker(); return; }
+            updateBox(`💬 ${npc.style}型 ${spk}号 正在发言...`);
+            await new Promise(r => setTimeout(r, 150));
+            const speech = npc.generateSpeech(game.dayCount, npc.trust, sp.camp === "wolf");
+            addLog(speech);
+            updateBox(`💬 ${spk}号发言完毕，你的态度会影响他的信任度`);
+            renderReaction(spk);
+        }
+    }
+    
+    function renderReaction(spk) {
+        let panel = document.getElementById("optionsPanel");
+        panel.innerHTML = "";
+        let bt = (t, l, change) => {
+            let b = document.createElement("button");
+            b.className = "opt-btn";
+            b.innerText = l;
+            b.onclick = async () => {
+                let npc = game.npcs.get(spk);
+                if(npc) {
+                    npc.adjustTrust(change);
+                    if(t === "question") npc.questionedCount++;
+                    addLog(t === "trust" ? `✅ 你信任${spk}号，他对你的信任度+${change}` : (t === "distrust" ? `❌ 你怀疑${spk}号，他对你的信任度${change}` : `🔍 你质疑${spk}号，他被问住了`));
+                }
+                game.currentSpeakerIdx++;
+                panel.innerHTML = "";
+                await nextSpeaker();
+            };
+            panel.appendChild(b);
+        };
+        bt("trust", "✅ 信任 (+3)", 3);
+        bt("distrust", "❌ 不信 (-4)", -4);
+        bt("question", "🔍 质疑 (+1)", 1);
+    }
+    
+    async function votingPhase() {
+        updateBox(`⚖️ 投票阶段 · 每个NPC独立决定`);
+        let alive = game.aliveList.filter(n => game.players.get(n)?.alive && n !== 3);
+        let intentions = new Map();
+        
+        for(let voter of alive) {
+            let sp = game.players.get(voter);
+            let npc = game.npcs.get(voter);
+            if(npc && sp) {
+                let target = npc.decideVote(game.aliveList, game.lastFreeTalk, game.dayCount, sp.camp === "wolf");
+                intentions.set(voter, target);
+            }
+        }
+        
+        let preview = document.getElementById("votePreview");
+        preview.style.display = "block";
+        let previewHtml = "📊 各NPC投票意向: ";
+        for(let [v, t] of intentions) previewHtml += `${v}→${t} `;
+        preview.innerHTML = previewHtml;
+        
+        let candidates = [...new Set(intentions.values())].filter(n => n !== 3).slice(0, 4);
+        let panel = document.getElementById("optionsPanel");
+        panel.innerHTML = "";
+        for(let c of candidates) {
+            let btn = document.createElement("button");
+            btn.className = "opt-btn";
+            btn.innerText = `🗳️ 号召放逐 ${c}号`;
+            btn.onclick = async () => {
+                let influenced = 0;
+                for(let [voter, target] of intentions) {
+                    let npc = game.npcs.get(voter);
+                    if(npc && npc.trust > 3 && Math.random() < 0.3 + npc.trust/35) {
+                        intentions.set(voter, c);
+                        influenced++;
+                    }
+                }
+                let tally = new Map();
+                for(let t of intentions.values()) tally.set(t, (tally.get(t) || 0) + 1);
+                let maxVotes = 0, eliminated = null;
+                for(let [p, cnt] of tally) if(cnt > maxVotes) { maxVotes = cnt; eliminated = p; }
+                if(!eliminated || eliminated === 3) eliminated = game.aliveList.find(n => n !== 3);
+                
+                addLog(`📊 最终票型: ${Array.from(intentions.entries()).map(([v,t])=>`${v}→${t}`).join(", ")}`);
+                addLog(`🎯 你号召放逐 ${c}号，影响了 ${influenced} 人。${eliminated}号 被放逐。`);
+                preview.style.display = "none";
+                panel.innerHTML = "";
+                
+                let eliminatedPlayer = game.players.get(eliminated);
+                if(eliminatedPlayer) {
+                    addLog(`💀 ${eliminated}号 身份: ${eliminatedPlayer.roleBase}，被放逐出局。`);
+                    eliminatedPlayer.alive = false;
+                    game.aliveList = game.aliveList.filter(n => n !== eliminated);
+                }
+                
+                updateStatusBar();
+                let win = checkWinCondition(game.players, game.aliveList);
+                if(win) { addLog(`🏆 ${win.winner}胜利！原因: ${win.reason}`); endGame(`${win.winner}胜利`); return; }
+                await nightPhase();
+            };
+            panel.appendChild(btn);
+        }
+    }
+    
+    async function nightPhase() {
+        game.status = "night_action";
+        game.nightCount++;
+        updateBox(`🌕 第${game.nightCount}夜 · ${game.config.myRole} 行动`);
+        
+        let targets = game.aliveList.filter(n => n !== 3).slice(0, 4);
+        let options = [];
+        let skill = game.skillEngine;
+        
+        switch(game.config.myRole) {
+            case "狼人": options = targets.slice(0,3).map(t => ({ text: `🔪 刀 ${t}号`, action: `kill_${t}` })); break;
+            case "机械狼": options = targets.slice(0,3).map(t => ({ text: `📖 学习 ${t}号`, action: `learn_${t}` })).concat([{ text: `⏸️ 不学习`, action: `skip` }]); break;
+            case "梦魇": options = targets.slice(0,3).map(t => ({ text: `😨 恐惧 ${t}号 (封技能)`, action: `fear_${t}` })).concat([{ text: `⏸️ 不恐惧`, action: `skip` }]); break;
+            case "预言家":
+            case "通灵师": options = targets.slice(0,3).map(t => ({ text: `👁️ 查验 ${t}号`, action: `check_${t}` })); break;
+            case "女巫":
+                options = [
+                    { text: `💊 救药${skill.witchSaved ? '(已用)' : ''}`, action: `save`, disabled: skill.witchSaved },
+                    { text: `☠️ 毒药 ${targets[0] || 1}号`, action: `poison_${targets[0] || 1}`, disabled: skill.witchPoisoned },
+                    { text: `🌙 不动`, action: `skip` }
+                ]; break;
+            case "守卫":
+                options = targets.slice(0,2).map(t => ({ text: `🛡️ 守 ${t}号`, action: `guard_${t}` })).concat([{ text: `🛡️ 守自己`, action: `guard_self` }, { text: `⏸️ 不守`, action: `skip` }]); break;
+            case "丘比特":
+                options = targets.length >= 2 ? [{ text: `❤️ 连 ${targets[0]} & ${targets[1]}`, action: `love_${targets[0]}_${targets[1]}` }, { text: `⏸️ 不连`, action: `skip` }] : [{ text: `⏸️ 等待`, action: `skip` }]; break;
+            default: options = [{ text: `😴 安眠`, action: `sleep` }];
+        }
+        
+        let panel = document.getElementById("optionsPanel");
+        panel.innerHTML = "";
+        for(let opt of options) {
+            if(opt.disabled) continue;
+            let btn = document.createElement("button");
+            btn.className = "opt-btn";
+            btn.innerText = opt.text;
+            btn.onclick = async () => { await processNightAction(opt.action); };
+            panel.appendChild(btn);
+        }
+    }
+    
+    async function processNightAction(action) {
+        let skill = game.skillEngine;
+        
+        if(action.startsWith("kill_")) { let t = parseInt(action.split("_")[1]); skill.lastWolfKill = t; addLog(`🐺 你选择刀 ${t}号`); }
+        if(action.startsWith("fear_")) { let t = parseInt(action.split("_")[1]); skill.fearTarget = t; addLog(`😨 你恐惧了 ${t}号，他今晚无法使用技能`); if(game.npcs.has(t)) game.npcs.get(t).skillBlocked = true; }
+        if(action.startsWith("learn_")) { let t = parseInt(action.split("_")[1]); let learnedRole = game.players.get(t)?.roleBase; skill.mechLearnedRole = learnedRole; addLog(`🤖 你学习了 ${t}号，获得${learnedRole || "未知"}的技能`); }
+        if(action === "save") { skill.witchSaved = true; addLog(`💊 你使用救药，救下了被刀的人`); }
+        if(action.startsWith("poison_")) { let t = parseInt(action.split("_")[1]); skill.witchPoisoned = true; addLog(`☠️ 你毒杀了 ${t}号`); game.players.get(t).alive = false; game.aliveList = game.aliveList.filter(n => n !== t); }
+        if(action.startsWith("guard_")) { let t = action === "guard_self" ? 3 : parseInt(action.split("_")[1]); skill.guardTarget = t; addLog(`🛡️ 你守护了 ${t}号`); }
+        if(action.startsWith("love_")) { let parts = action.split("_"); let a = parseInt(parts[1]), b = parseInt(parts[2]); if(a && b) { skill.lovers = [a, b]; addLog(`💘 你连接了 ${a}号和 ${b}号，他们将同生共死`); } }
+        
+        // AI狼人随机刀人（如果玩家不是狼）
+        let aiWolfTarget = null;
+        if(!game.config.myRole.includes("狼") && game.config.myRole !== "梦魇" && game.config.myRole !== "机械狼") {
+            let wolfAlive = Array.from(game.players.entries()).filter(([_, p]) => p.camp === "wolf" && p.alive).map(([n]) => n);
+            if(wolfAlive.length > 0 && game.aliveList.length > 1) {
+                let candidates = game.aliveList.filter(n => n !== 3);
+                if(candidates.length) aiWolfTarget = candidates[Math.floor(Math.random() * candidates.length)];
+                skill.lastWolfKill = aiWolfTarget;
+                addLog(`🐺 狼人选择了刀 ${aiWolfTarget}号`);
+            }
+        }
+        
+        let wolfTarget = skill.lastWolfKill;
+        let saved = skill.witchSaved && wolfTarget;
+        let guarded = skill.guardTarget === wolfTarget;
+        
+        if(wolfTarget && !saved && !guarded && game.players.get(wolfTarget)?.alive) {
+            addLog(`💀 ${wolfTarget}号被狼人击杀！`);
+            game.players.get(wolfTarget).alive = false;
+            game.aliveList = game.aliveList.filter(n => n !== wolfTarget);
+        } else if(wolfTarget && (saved || guarded)) {
+            addLog(`🛡️ ${wolfTarget}号被救下，狼刀落空`);
+        }
+        
+        // 猎人开枪
+        if(skill.hunterCanShoot && game.players.get(wolfTarget)?.roleBase === "猎人" && !saved && !guarded) {
+            let candidates = game.aliveList.filter(n => n !== wolfTarget);
+            if(candidates.length) {
+                let shootTarget = candidates[Math.floor(Math.random() * candidates.length)];
+                addLog(`🏹 猎人${wolfTarget}号死亡前开枪，带走了${shootTarget}号！`);
+                game.players.get(shootTarget).alive = false;
+                game.aliveList = game.aliveList.filter(n => n !== shootTarget);
+                skill.hunterCanShoot = false;
+            }
+        }
+        
+        // 情侣殉情
+        if(skill.lovers.length === 2) {
+            let [a, b] = skill.lovers;
+            let aAlive = game.players.get(a)?.alive;
+            let bAlive = game.players.get(b)?.alive;
+            if(!aAlive && bAlive) { addLog(`💔 情侣${a}号死亡，${b}号殉情`); game.players.get(b).alive = false; game.aliveList = game.aliveList.filter(n => n !== b); }
+            else if(aAlive && !bAlive) { addLog(`💔 情侣${b}号死亡，${a}号殉情`); game.players.get(a).alive = false; game.aliveList = game.aliveList.filter(n => n !== a); }
+        }
+        
+        updateStatusBar();
+        let win = checkWinCondition(game.players, game.aliveList);
+        if(win) { addLog(`🏆 ${win.winner}胜利！原因: ${win.reason}`); endGame(`${win.winner}胜利`); return; }
+        
+        game.status = "day_talk";
+        game.dayCount++;
+        game.talkOrder = [...game.aliveList];
+        game.currentSpeakerIdx = 0;
+        let deads = Array.from(game.players.keys()).filter(n => !game.players.get(n)?.alive && n !== 3);
+        addLog(`☀️ 第${game.dayCount}天，${deads.length ? deads.join("号、") + "号倒在了血泊中" : "平安夜"}`);
+        await nextSpeaker();
+    }
+    
+    function endGame(msg) {
+        game.status = "gameover";
+        updateBox(`🏆 ${msg}`);
+        let panel = document.getElementById("optionsPanel");
+        panel.innerHTML = `<button class="opt-btn" id="restartBtn">🔄 新对局 · 屠边规则</button>`;
+        document.getElementById("restartBtn")?.addEventListener("click", () => initGame());
+    }
+    
+    document.getElementById("applyConfigBtn").addEventListener("click", () => initGame());
+    document.getElementById("resetGameBtn").addEventListener("click", () => initGame());
+    initGame();
+</script>
+</body>
+</html>
